@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<!--
+  ON THE MENU — a fridge-mounted meal planning board
+  ====================================================
+  SETUP (free, ~5 minutes):
+
+  1. Go to https://console.firebase.google.com and create a new project
+     (any name is fine).
+  2. In the project, go to "Build > Firestore Database" and click
+     "Create database". Start in production mode, pick any region.
+  3. Go to "Build > Authentication" > "Get started" > enable the
+     "Anonymous" sign-in provider. This just lets each device write
+     to Firestore without you setting up real logins.
+  4. Go to Project Settings (gear icon) > scroll to "Your apps" >
+     click the </> (web) icon > register an app (nickname can be
+     anything, no hosting needed) > copy the firebaseConfig object
+     it gives you.
+  5. Paste that object over the FIREBASE_CONFIG placeholder below.
+  6. Back in Firestore, go to the "Rules" tab and replace the rules
+     with:
+
+       rules_version = '2';
+       service cloud.firestore {
+         match /databases/{database}/documents {
+           match /households/{householdId}/months/{monthId} {
+             allow read, write: if request.auth != null;
+           }
+         }
+       }
+
+  Until you do this, the app still works fine using your browser's
+  local storage — you just won't get sync between devices.
+
+  ADDING TO YOUR KINDLE FIRE HOME SCREEN:
+  Open this file's URL in Silk browser > menu (⋮) > "Add to Home"
+  or "Add to Homepage". It'll launch full-screen like an app.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#25332C" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>On the Menu</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --board:#25332C;
+    --board-edge:#1c2722;
+    --chalk:#F4F0E6;
+    --chalk-dim:rgba(244,240,230,0.55);
+    --yellow:#E7C667;
+    --sage:#8EAE9B;
+    --rust:#C1633E;
+    --card:#F2E9D8;
+    --card-ink:#2B2620;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:var(--board);
+    color:var(--chalk);
+    font-family:'Work Sans', sans-serif;
+    -webkit-tap-highlight-color:transparent;
+    overflow-x:hidden;
+  }
+  body{
+    background-image:
+      radial-gradient(ellipse at top left, rgba(255,255,255,0.05), transparent 60%),
+      radial-gradient(ellipse at bottom right, rgba(0,0,0,0.15), transparent 60%);
+    min-height:100vh;
+    display:flex; flex-direction:column;
+  }
+  .marker{ font-family:'Caveat', cursive; }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:clamp(10px,2vw,20px) clamp(14px,3vw,28px);
+    border-bottom:2px solid rgba(244,240,230,0.18);
+    position:relative;
+  }
+  header::after{
+    content:"";
+    position:absolute; right:6%; top:-10px;
+    width:90px; height:40px; pointer-events:none;
+    background:radial-gradient(ellipse, rgba(244,240,230,0.10), transparent 70%);
+    transform:rotate(-8deg);
+  }
+  .title-block h1{
+    margin:0; font-family:'Caveat',cursive; font-weight:700;
+    font-size:clamp(28px,5vw,46px); line-height:1;
+    letter-spacing:0.5px;
+  }
+  .title-block .sub{
+    margin-top:2px; font-size:clamp(11px,1.4vw,13px);
+    color:var(--chalk-dim); letter-spacing:1.5px; text-transform:uppercase;
+  }
+  .nav-cluster{ display:flex; align-items:center; gap:clamp(6px,1.5vw,14px); }
+  .month-label{
+    font-size:clamp(16px,2.4vw,22px); font-weight:600; min-width:150px; text-align:center;
+  }
+  button.icon-btn{
+    background:transparent; border:2px solid rgba(244,240,230,0.35);
+    color:var(--chalk); border-radius:10px;
+    width:clamp(38px,5vw,46px); height:clamp(38px,5vw,46px);
+    font-size:20px; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; transition:background 0.15s, border-color 0.15s;
+  }
+  button.icon-btn:active{ background:rgba(244,240,230,0.12); }
+  .today-btn{
+    border:2px solid var(--yellow); color:var(--yellow);
+    border-radius:10px; background:transparent; cursor:pointer;
+    font-family:'Work Sans',sans-serif; font-weight:600; font-size:clamp(12px,1.6vw,14px);
+    padding:0 clamp(10px,1.6vw,16px); height:clamp(38px,5vw,46px);
+  }
+  .today-btn:active{ background:rgba(231,198,103,0.12); }
+  .sync-dot{
+    width:9px; height:9px; border-radius:50%; background:var(--sage);
+    box-shadow:0 0 6px var(--sage); margin-right:6px; display:inline-block;
+  }
+  .sync-dot.off{ background:#8a8a82; box-shadow:none; }
+  .sync-row{ display:flex; align-items:center; font-size:11px; color:var(--chalk-dim); margin-top:2px; }
+
+  /* ---------- calendar ---------- */
+  .weekdays{
+    display:grid; grid-template-columns:repeat(7,1fr);
+    padding:8px clamp(8px,2vw,20px) 0;
+    font-size:clamp(10px,1.3vw,12px); letter-spacing:1.5px;
+    color:var(--chalk-dim); text-transform:uppercase; text-align:center;
+  }
+  .grid{
+    display:grid; grid-template-columns:repeat(7,1fr);
+    gap:clamp(4px,0.8vw,8px);
+    padding:8px clamp(8px,2vw,20px) clamp(16px,3vw,28px);
+    flex:1;
+  }
+  .day-cell{
+    background:rgba(244,240,230,0.04);
+    border:1.5px solid rgba(244,240,230,0.14);
+    border-radius:10px;
+    min-height:clamp(64px,11vw,128px);
+    padding:6px 7px;
+    display:flex; flex-direction:column;
+    cursor:pointer; position:relative;
+    transition:background 0.15s, border-color 0.15s;
+  }
+  .day-cell:active{ background:rgba(244,240,230,0.10); }
+  .day-cell.outside{ opacity:0.32; }
+  .day-cell.today{
+    border-color:var(--yellow);
+    box-shadow:0 0 0 1px var(--yellow) inset;
+  }
+  .day-num{
+    font-weight:600; font-size:clamp(13px,1.8vw,16px);
+  }
+  .today .day-num::after{
+    content:"TODAY"; font-family:'Work Sans',sans-serif; font-weight:700;
+    font-size:8px; letter-spacing:1px; color:var(--yellow);
+    margin-left:6px; vertical-align:middle;
+  }
+  .meal-list{
+    margin-top:3px; display:flex; flex-direction:column; gap:1px;
+    overflow:hidden; flex:1;
+  }
+  .meal-chip{
+    font-family:'Caveat',cursive; font-weight:600;
+    font-size:clamp(12px,1.7vw,17px); line-height:1.15;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    color:var(--chalk);
+  }
+  .meal-chip b{ color:var(--sage); font-weight:600; margin-right:3px; }
+  .day-cell.empty-day .meal-list::after{
+    content:"+"; color:rgba(244,240,230,0.25); font-size:18px;
+  }
+
+  /* ---------- modal shared ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(10,14,12,0.55);
+    display:flex; align-items:center; justify-content:center;
+    padding:20px; z-index:50;
+  }
+  .overlay.hidden{ display:none; }
+  .card{
+    background:var(--card); color:var(--card-ink);
+    border-radius:16px; width:100%; max-width:420px;
+    padding:clamp(18px,3vw,26px);
+    box-shadow:0 18px 40px rgba(0,0,0,0.4);
+    max-height:88vh; overflow-y:auto;
+  }
+  .card h2{
+    font-family:'Caveat',cursive; font-size:clamp(24px,4vw,32px);
+    margin:0 0 2px; font-weight:700;
+  }
+  .card .card-sub{ font-size:12px; color:#6b6052; margin-bottom:14px; text-transform:uppercase; letter-spacing:1px;}
+  .field{ margin-bottom:12px; }
+  .field label{
+    display:block; font-size:11px; font-weight:600; letter-spacing:1px;
+    text-transform:uppercase; color:#7a6e5c; margin-bottom:4px;
+  }
+  .field textarea{
+    width:100%; border:1.5px solid #d9cdb4; border-radius:8px;
+    background:#fffdf8; color:var(--card-ink);
+    font-family:'Work Sans',sans-serif; font-size:15px;
+    padding:9px 10px; resize:none; min-height:42px;
+  }
+  .field textarea:focus{ outline:2px solid var(--sage); border-color:var(--sage); }
+  .card-actions{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  .btn{
+    flex:1; min-width:90px; border:none; border-radius:10px;
+    font-family:'Work Sans',sans-serif; font-weight:600; font-size:14px;
+    padding:12px 10px; cursor:pointer;
+  }
+  .btn-save{ background:var(--sage); color:#1d2b22; }
+  .btn-clear{ background:transparent; color:var(--rust); border:1.5px solid var(--rust); }
+  .btn-close{ background:transparent; color:#7a6e5c; border:1.5px solid #d9cdb4; }
+
+  /* ---------- household / settings ---------- */
+  .code-display{
+    font-family:'Work Sans',sans-serif; font-weight:700; letter-spacing:2px;
+    font-size:22px; background:#fffdf8; border:1.5px dashed #c9bb9c;
+    border-radius:10px; padding:12px; text-align:center; margin:10px 0;
+  }
+  .helptext{ font-size:13px; color:#6b6052; line-height:1.5; margin-bottom:10px; }
+  .or-divider{ text-align:center; font-size:11px; color:#9c8f78; letter-spacing:1px; margin:14px 0; text-transform:uppercase; }
+  input.code-input{
+    width:100%; border:1.5px solid #d9cdb4; border-radius:8px;
+    background:#fffdf8; padding:11px 10px; font-size:16px;
+    font-family:'Work Sans',sans-serif; text-align:center; letter-spacing:1px;
+  }
+  .local-banner{
+    background:rgba(231,198,103,0.14); color:var(--yellow);
+    border:1px solid rgba(231,198,103,0.4);
+    font-size:12px; padding:8px 14px; text-align:center;
+    margin:0 clamp(8px,2vw,20px);
+    border-radius:8px;
+  }
+  .local-banner.hidden{ display:none; }
+</style>
+</head>
+<body>
+
+  <header>
+    <div class="title-block">
+      <h1>On the Menu</h1>
+      <div class="sync-row"><span class="sync-dot off" id="syncDot"></span><span id="syncLabel">starting up…</span></div>
+    </div>
+    <div class="nav-cluster">
+      <button class="icon-btn" id="prevBtn" aria-label="Previous month">‹</button>
+      <div class="month-label" id="monthLabel">—</div>
+      <button class="icon-btn" id="nextBtn" aria-label="Next month">›</button>
+      <button class="today-btn" id="todayBtn">Today</button>
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="local-banner hidden" id="localBanner">Sync not set up yet — saving to this device only. See the setup notes inside the file.</div>
+
+  <div class="weekdays">
+    <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <!-- day editor -->
+  <div class="overlay hidden" id="dayOverlay">
+    <div class="card">
+      <h2 id="dayTitle">—</h2>
+      <div class="card-sub" id="dayDate">—</div>
+      <div class="field"><label>Breakfast</label><textarea id="mealBreakfast" rows="2"></textarea></div>
+      <div class="field"><label>Lunch</label><textarea id="mealLunch" rows="2"></textarea></div>
+      <div class="field"><label>Dinner</label><textarea id="mealDinner" rows="2"></textarea></div>
+      <div class="card-actions">
+        <button class="btn btn-save" id="saveDay">Save</button>
+        <button class="btn btn-clear" id="clearDay">Clear day</button>
+        <button class="btn btn-close" id="closeDay">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- household join / settings -->
+  <div class="overlay hidden" id="householdOverlay">
+    <div class="card">
+      <h2 id="householdTitle">Welcome</h2>
+      <div class="helptext" id="householdHelp">Create a board, or join one your partner already started — enter the same code on both devices to keep them in sync.</div>
+
+      <div id="joinSection">
+        <input class="code-input" id="codeInput" placeholder="e.g. maple-otter-42" autocapitalize="off" autocorrect="off" />
+        <div class="card-actions"><button class="btn btn-save" id="joinBtn">Join with this code</button></div>
+        <div class="or-divider">or</div>
+        <div class="card-actions"><button class="btn btn-clear" id="createBtn" style="color:var(--sage);border-color:var(--sage);">Create a new board</button></div>
+      </div>
+
+      <div id="currentSection" style="display:none;">
+        <div class="helptext">Your board code — enter this on Malena's phone too:</div>
+        <div class="code-display" id="currentCode">—</div>
+        <div class="card-actions"><button class="btn btn-close" id="copyCodeBtn">Copy code</button></div>
+        <div class="or-divider">danger zone</div>
+        <div class="card-actions"><button class="btn btn-clear" id="changeCodeBtn">Use a different board</button></div>
+      </div>
+
+      <div class="card-actions"><button class="btn btn-close" id="closeHousehold">Close</button></div>
+    </div>
+  </div>
+
+<script type="module">
+  // ---------------------------------------------------------------
+  // PASTE YOUR FIREBASE CONFIG HERE (see setup notes at top of file)
+  // ---------------------------------------------------------------
+  const FIREBASE_CONFIG = {
+    apiKey: "REPLACE_ME",
+    authDomain: "REPLACE_ME",
+    projectId: "REPLACE_ME",
+    storageBucket: "REPLACE_ME",
+    messagingSenderId: "REPLACE_ME",
+    appId: "REPLACE_ME"
+  };
+
+  const FIREBASE_READY = FIREBASE_CONFIG.apiKey !== "REPLACE_ME";
+
+  let db = null, auth = null;
+  if (FIREBASE_READY) {
+    try {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js");
+      const { getFirestore, doc, onSnapshot, setDoc } = await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js");
+      const { getAuth, signInAnonymously, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js");
+      const app = initializeApp(FIREBASE_CONFIG);
+      db = getFirestore(app);
+      auth = getAuth(app);
+      window.__fb = { doc, onSnapshot, setDoc, signInAnonymously, onAuthStateChanged };
+      await new Promise((resolve) => {
+        onAuthStateChanged(auth, (user) => { if (user) resolve(); });
+        signInAnonymously(auth).catch((e) => { console.error(e); resolve(); });
+      });
+    } catch (e) {
+      console.error("Firebase init failed", e);
+      db = null;
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // state & helpers
+  // ---------------------------------------------------------------
+  const pad = (n) => String(n).padStart(2, "0");
+  const monthId = (y, m) => `${y}-${pad(m + 1)}`;
+  const dayId = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+  const todayDate = new Date();
+  let viewYear = todayDate.getFullYear();
+  let viewMonth = todayDate.getMonth();
+  let currentMonthData = {};
+  let unsubscribe = null;
+  let openDayId = null;
+
+  const WORDS = ["maple","cedar","otter","heron","ember","basil","clover","cinder","willow","hazel","amber","thyme"];
+  function generateCode(){
+    const w1 = WORDS[Math.floor(Math.random()*WORDS.length)];
+    const w2 = WORDS[Math.floor(Math.random()*WORDS.length)];
+    const n = Math.floor(Math.random()*90)+10;
+    return `${w1}-${w2}-${n}`;
+  }
+
+  function getHouseholdId(){ return localStorage.getItem("otm_household"); }
+  function setHouseholdId(id){ localStorage.setItem("otm_household", id); }
+
+  // ---------------------------------------------------------------
+  // storage layer — Firestore if configured, else localStorage
+  // ---------------------------------------------------------------
+  function localKey(mId){ return `otm_local_${mId}`; }
+
+  function subscribeMonth(mId, cb){
+    if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+
+    if (db && FIREBASE_READY) {
+      const hh = getHouseholdId();
+      const { doc, onSnapshot } = window.__fb;
+      const ref = doc(db, "households", hh, "months", mId);
+      setSyncStatus(true);
+      unsubscribe = onSnapshot(ref, (snap) => {
+        cb(snap.exists() ? (snap.data().days || {}) : {});
+      }, (err) => {
+        console.error(err);
+        setSyncStatus(false, "sync error");
+      });
+    } else {
+      setSyncStatus(false, FIREBASE_READY ? "connecting…" : "local only");
+      const raw = localStorage.getItem(localKey(mId));
+      cb(raw ? JSON.parse(raw) : {});
+      unsubscribe = () => {};
+    }
+  }
+
+  async function saveMonth(mId, days){
+    if (db && FIREBASE_READY) {
+      const hh = getHouseholdId();
+      const { doc, setDoc } = window.__fb;
+      const ref = doc(db, "households", hh, "months", mId);
+      await setDoc(ref, { days }, { merge: false });
+    } else {
+      localStorage.setItem(localKey(mId), JSON.stringify(days));
+    }
+  }
+
+  function setSyncStatus(on, label){
+    document.getElementById("syncDot").classList.toggle("off", !on);
+    document.getElementById("syncLabel").textContent = label || (on ? "synced" : "offline");
+    document.getElementById("localBanner").classList.toggle("hidden", FIREBASE_READY);
+  }
+
+  // ---------------------------------------------------------------
+  // calendar rendering
+  // ---------------------------------------------------------------
+  const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+  function renderCalendar(){
+    document.getElementById("monthLabel").textContent = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
+    const grid = document.getElementById("grid");
+    grid.innerHTML = "";
+
+    const firstOfMonth = new Date(viewYear, viewMonth, 1);
+    const startOffset = firstOfMonth.getDay();
+    const gridStart = new Date(viewYear, viewMonth, 1 - startOffset);
+
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      const isOutside = d.getMonth() !== viewMonth;
+      const id = dayId(d.getFullYear(), d.getMonth(), d.getDate());
+      const isToday = d.toDateString() === todayDate.toDateString();
+      const meals = currentMonthData[id] || {};
+      const hasAny = meals.breakfast || meals.lunch || meals.dinner;
+
+      const cell = document.createElement("div");
+      cell.className = "day-cell" + (isOutside ? " outside" : "") + (isToday ? " today" : "") + (!hasAny ? " empty-day" : "");
+      cell.dataset.dayId = id;
+
+      const num = document.createElement("div");
+      num.className = "day-num";
+      num.textContent = d.getDate();
+      cell.appendChild(num);
+
+      const list = document.createElement("div");
+      list.className = "meal-list";
+      [["B","breakfast"],["L","lunch"],["D","dinner"]].forEach(([label,key]) => {
+        if (meals[key]) {
+          const chip = document.createElement("div");
+          chip.className = "meal-chip";
+          chip.innerHTML = `<b>${label}</b>${meals[key]}`;
+          list.appendChild(chip);
+        }
+      });
+      cell.appendChild(list);
+      cell.addEventListener("click", () => openDay(id, d));
+      grid.appendChild(cell);
+
+      // stop after the row that contains the last day of the month
+      if (i >= 34 && d.getMonth() !== viewMonth && d.getDay() === 6) break;
+    }
+  }
+
+  function loadMonth(){
+    const mId = monthId(viewYear, viewMonth);
+    subscribeMonth(mId, (days) => {
+      currentMonthData = days;
+      renderCalendar();
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // day editor
+  // ---------------------------------------------------------------
+  const dayOverlay = document.getElementById("dayOverlay");
+  function openDay(id, dateObj){
+    openDayId = id;
+    const meals = currentMonthData[id] || {};
+    document.getElementById("dayTitle").textContent = dateObj.toLocaleDateString(undefined,{weekday:"long"});
+    document.getElementById("dayDate").textContent = dateObj.toLocaleDateString(undefined,{month:"long", day:"numeric", year:"numeric"});
+    document.getElementById("mealBreakfast").value = meals.breakfast || "";
+    document.getElementById("mealLunch").value = meals.lunch || "";
+    document.getElementById("mealDinner").value = meals.dinner || "";
+    dayOverlay.classList.remove("hidden");
+  }
+  document.getElementById("closeDay").addEventListener("click", () => dayOverlay.classList.add("hidden"));
+
+  document.getElementById("saveDay").addEventListener("click", async () => {
+    const updated = { ...currentMonthData };
+    updated[openDayId] = {
+      breakfast: document.getElementById("mealBreakfast").value.trim(),
+      lunch: document.getElementById("mealLunch").value.trim(),
+      dinner: document.getElementById("mealDinner").value.trim(),
+    };
+    if (!updated[openDayId].breakfast && !updated[openDayId].lunch && !updated[openDayId].dinner) {
+      delete updated[openDayId];
+    }
+    currentMonthData = updated;
+    await saveMonth(monthId(viewYear, viewMonth), updated);
+    if (!db) renderCalendar();
+    dayOverlay.classList.add("hidden");
+  });
+
+  document.getElementById("clearDay").addEventListener("click", async () => {
+    const updated = { ...currentMonthData };
+    delete updated[openDayId];
+    currentMonthData = updated;
+    await saveMonth(monthId(viewYear, viewMonth), updated);
+    if (!db) renderCalendar();
+    dayOverlay.classList.add("hidden");
+  });
+
+  // ---------------------------------------------------------------
+  // month nav
+  // ---------------------------------------------------------------
+  document.getElementById("prevBtn").addEventListener("click", () => {
+    viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+    loadMonth();
+  });
+  document.getElementById("nextBtn").addEventListener("click", () => {
+    viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    loadMonth();
+  });
+  document.getElementById("todayBtn").addEventListener("click", () => {
+    viewYear = todayDate.getFullYear(); viewMonth = todayDate.getMonth();
+    loadMonth();
+  });
+
+  // ---------------------------------------------------------------
+  // household setup / settings
+  // ---------------------------------------------------------------
+  const householdOverlay = document.getElementById("householdOverlay");
+  function showHouseholdModal(forceJoinView){
+    const hh = getHouseholdId();
+    const joinSection = document.getElementById("joinSection");
+    const currentSection = document.getElementById("currentSection");
+    if (hh && !forceJoinView) {
+      document.getElementById("householdTitle").textContent = "Settings";
+      document.getElementById("householdHelp").textContent = "This device is syncing to the board below.";
+      joinSection.style.display = "none";
+      currentSection.style.display = "block";
+      document.getElementById("currentCode").textContent = hh;
+    } else {
+      document.getElementById("householdTitle").textContent = "Welcome";
+      document.getElementById("householdHelp").textContent = "Create a board, or join one your partner already started — enter the same code on both devices to keep them in sync.";
+      joinSection.style.display = "block";
+      currentSection.style.display = "none";
+    }
+    householdOverlay.classList.remove("hidden");
+  }
+
+  document.getElementById("settingsBtn").addEventListener("click", () => showHouseholdModal(false));
+  document.getElementById("closeHousehold").addEventListener("click", () => {
+    if (getHouseholdId()) householdOverlay.classList.add("hidden");
+  });
+
+  document.getElementById("createBtn").addEventListener("click", () => {
+    const code = generateCode();
+    setHouseholdId(code);
+    showHouseholdModal(false);
+    loadMonth();
+  });
+  document.getElementById("joinBtn").addEventListener("click", () => {
+    const val = document.getElementById("codeInput").value.trim().toLowerCase();
+    if (!val) return;
+    setHouseholdId(val);
+    householdOverlay.classList.add("hidden");
+    loadMonth();
+  });
+  document.getElementById("changeCodeBtn").addEventListener("click", () => {
+    if (confirm("Switch to a different board? This device will stop syncing to the current one.")) {
+      localStorage.removeItem("otm_household");
+      showHouseholdModal(true);
+    }
+  });
+  document.getElementById("copyCodeBtn").addEventListener("click", () => {
+    const code = getHouseholdId();
+    navigator.clipboard?.writeText(code).then(() => {
+      document.getElementById("syncLabel").textContent = "code copied";
+      setTimeout(() => setSyncStatus(!!db && FIREBASE_READY), 1500);
+    });
+  });
+
+  // ---------------------------------------------------------------
+  // boot
+  // ---------------------------------------------------------------
+  if (FIREBASE_READY && !getHouseholdId()) {
+    showHouseholdModal(true);
+  } else {
+    loadMonth();
+  }
+</script>
+</body>
+</html>
