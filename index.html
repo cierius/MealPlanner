@@ -38,7 +38,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#25332C" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -60,18 +60,23 @@
   }
   *{box-sizing:border-box;}
   html,body{
-    margin:0; padding:0; height:100%;
+    margin:0; padding:0;
+    height:100vh; height:100dvh;
+    width:100vw;
     background:var(--board);
     color:var(--chalk);
     font-family:'Work Sans', sans-serif;
     -webkit-tap-highlight-color:transparent;
-    overflow-x:hidden;
+    overflow:hidden;
+    overscroll-behavior:none;
+    touch-action:manipulation;
+    position:fixed;
+    inset:0;
   }
   body{
     background-image:
       radial-gradient(ellipse at top left, rgba(255,255,255,0.05), transparent 60%),
       radial-gradient(ellipse at bottom right, rgba(0,0,0,0.15), transparent 60%);
-    min-height:100vh;
     display:flex; flex-direction:column;
   }
   .marker{ font-family:'Caveat', cursive; }
@@ -79,9 +84,10 @@
   /* ---------- header ---------- */
   header{
     display:flex; align-items:center; justify-content:space-between;
-    padding:clamp(10px,2vw,20px) clamp(14px,3vw,28px);
+    padding:calc(clamp(10px,2vw,20px) + env(safe-area-inset-top)) clamp(14px,3vw,28px) clamp(10px,2vw,20px);
     border-bottom:2px solid rgba(244,240,230,0.18);
     position:relative;
+    flex:0 0 auto;
   }
   header::after{
     content:"";
@@ -90,11 +96,14 @@
     background:radial-gradient(ellipse, rgba(244,240,230,0.10), transparent 70%);
     transform:rotate(-8deg);
   }
-  .title-block h1{
-    margin:0; font-family:'Caveat',cursive; font-weight:700;
-    font-size:clamp(28px,5vw,46px); line-height:1;
+  .recipe-book-btn{
+    margin:0; font-weight:600;
+    font-size:clamp(20px,3.4vw,32px); line-height:1;
     letter-spacing:0.5px;
+    background:transparent; border:none; color:var(--chalk);
+    padding:0; cursor:pointer; text-align:left;
   }
+  .recipe-book-btn:active{ color:var(--yellow); }
   .title-block .sub{
     margin-top:2px; font-size:clamp(11px,1.4vw,13px);
     color:var(--chalk-dim); letter-spacing:1.5px; text-transform:uppercase;
@@ -131,22 +140,28 @@
     padding:8px clamp(8px,2vw,20px) 0;
     font-size:clamp(10px,1.3vw,12px); letter-spacing:1.5px;
     color:var(--chalk-dim); text-transform:uppercase; text-align:center;
+    flex:0 0 auto;
   }
   .grid{
     display:grid; grid-template-columns:repeat(7,1fr);
-    gap:clamp(4px,0.8vw,8px);
-    padding:8px clamp(8px,2vw,20px) clamp(16px,3vw,28px);
-    flex:1;
+    grid-template-rows:repeat(6,1fr);
+    gap:clamp(3px,0.7vw,8px);
+    padding:8px clamp(8px,2vw,20px) calc(clamp(10px,2vw,20px) + env(safe-area-inset-bottom));
+    flex:1 1 auto;
+    min-height:0;
+    overflow:hidden;
   }
   .day-cell{
     background:rgba(244,240,230,0.04);
     border:1.5px solid rgba(244,240,230,0.14);
     border-radius:10px;
-    min-height:clamp(64px,11vw,128px);
-    padding:6px 7px;
+    min-height:0;
+    height:100%;
+    padding:5px 6px;
     display:flex; flex-direction:column;
     cursor:pointer; position:relative;
     transition:background 0.15s, border-color 0.15s;
+    overflow:hidden;
   }
   .day-cell:active{ background:rgba(244,240,230,0.10); }
   .day-cell.outside{ opacity:0.32; }
@@ -155,7 +170,8 @@
     box-shadow:0 0 0 1px var(--yellow) inset;
   }
   .day-num{
-    font-weight:600; font-size:clamp(13px,1.8vw,16px);
+    font-weight:600; font-size:clamp(11px,2.2vh,16px);
+    flex:0 0 auto;
   }
   .today .day-num::after{
     content:"TODAY"; font-family:'Work Sans',sans-serif; font-weight:700;
@@ -163,12 +179,12 @@
     margin-left:6px; vertical-align:middle;
   }
   .meal-list{
-    margin-top:3px; display:flex; flex-direction:column; gap:1px;
-    overflow:hidden; flex:1;
+    margin-top:2px; display:flex; flex-direction:column; gap:0;
+    overflow:hidden; flex:1 1 auto; min-height:0;
   }
   .meal-chip{
     font-family:'Caveat',cursive; font-weight:600;
-    font-size:clamp(12px,1.7vw,17px); line-height:1.15;
+    font-size:clamp(11px,2.4vh,17px); line-height:1.1;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
     color:var(--chalk);
   }
@@ -235,17 +251,124 @@
     background:rgba(231,198,103,0.14); color:var(--yellow);
     border:1px solid rgba(231,198,103,0.4);
     font-size:12px; padding:8px 14px; text-align:center;
-    margin:0 clamp(8px,2vw,20px);
+    margin:8px clamp(8px,2vw,20px) 0;
     border-radius:8px;
+    flex:0 0 auto;
   }
   .local-banner.hidden{ display:none; }
+
+  /* ---------- recipe book ---------- */
+  .recipe-card{
+    background:var(--card); color:var(--card-ink);
+    border-radius:18px; width:80vw; height:80vh;
+    box-shadow:0 20px 50px rgba(0,0,0,0.45);
+    display:flex; flex-direction:column; overflow:hidden;
+  }
+  .recipe-card-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:clamp(14px,2vw,22px) clamp(16px,2.4vw,26px);
+    border-bottom:1.5px solid #e3d6b8; flex:0 0 auto;
+  }
+  .recipe-card-header h2{
+    font-family:'Caveat',cursive; font-weight:700;
+    font-size:clamp(22px,3vw,30px); margin:0;
+  }
+  .recipe-card-header button{
+    background:transparent; border:none; color:#7a6e5c;
+    font-size:20px; cursor:pointer; line-height:1; padding:6px;
+  }
+  .recipe-body{ display:flex; flex:1 1 auto; min-height:0; overflow:hidden; }
+
+  .recipe-list-panel{
+    flex:0 0 20%; max-width:20%; height:100%;
+    border-right:1.5px solid #e3d6b8;
+    display:flex; flex-direction:column; overflow:hidden;
+    background:rgba(0,0,0,0.02);
+  }
+  .add-recipe-btn{
+    margin:12px; border:1.5px dashed #c9bb9c; border-radius:10px;
+    background:transparent; color:#6b6052;
+    font-family:'Work Sans',sans-serif; font-weight:600; font-size:13px;
+    padding:10px; cursor:pointer; flex:0 0 auto;
+  }
+  .add-recipe-btn:active{ background:rgba(142,174,155,0.15); border-color:var(--sage); color:var(--sage); }
+  .recipe-list{ flex:1 1 auto; overflow-y:auto; padding:0 8px 12px; }
+  .recipe-list-item{
+    display:block; width:100%; text-align:left;
+    background:transparent; border:none; border-left:3px solid transparent;
+    border-radius:6px; padding:10px 10px;
+    font-family:'Caveat',cursive; font-weight:600; font-size:17px;
+    color:#4a4233; cursor:pointer; margin-bottom:2px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .recipe-list-item:active{ background:rgba(0,0,0,0.04); }
+  .recipe-list-item.active{
+    background:#fffdf8; border-left-color:var(--sage); color:var(--card-ink);
+  }
+  .recipe-list-empty{ font-size:12px; color:#9c8f78; padding:12px 10px; line-height:1.5; }
+
+  .recipe-detail-panel{ flex:1 1 auto; height:100%; overflow-y:auto; padding:clamp(16px,2.4vw,28px); }
+  .recipe-detail-empty{
+    height:100%; display:flex; align-items:center; justify-content:center;
+    text-align:center; color:#9c8f78; font-size:14px; line-height:1.6; padding:30px;
+  }
+  .recipe-name-row{ display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  input.recipe-name-input{
+    flex:1; border:none; border-bottom:2px solid #d9cdb4; background:transparent;
+    font-family:'Caveat',cursive; font-weight:700; font-size:clamp(24px,3vw,32px);
+    color:var(--card-ink); padding:4px 2px;
+  }
+  input.recipe-name-input:focus{ outline:none; border-bottom-color:var(--sage); }
+  .recipe-save-state{ font-size:11px; color:#9c8f78; min-height:14px; margin-bottom:16px; }
+  .delete-recipe-btn{
+    flex:0 0 auto; background:transparent; border:1.5px solid var(--rust);
+    color:var(--rust); border-radius:8px; font-size:13px; font-weight:600;
+    padding:7px 10px; cursor:pointer; font-family:'Work Sans',sans-serif;
+  }
+  .recipe-section-label{
+    font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;
+    color:#7a6e5c; margin:18px 0 8px;
+  }
+  .ingredient-row{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  input.ingredient-input{
+    flex:1; border:1.5px solid #d9cdb4; border-radius:8px;
+    background:#fffdf8; color:var(--card-ink);
+    font-family:'Work Sans',sans-serif; font-size:14px; padding:8px 10px;
+  }
+  input.ingredient-input:focus{ outline:2px solid var(--sage); border-color:var(--sage); }
+  .remove-ingredient-btn{
+    flex:0 0 auto; width:30px; height:30px; border-radius:8px;
+    background:transparent; border:1.5px solid #d9cdb4; color:#9c8f78;
+    font-size:14px; cursor:pointer;
+  }
+  .remove-ingredient-btn:active{ border-color:var(--rust); color:var(--rust); }
+  .add-ingredient-btn{
+    margin-top:4px; border:1.5px dashed #c9bb9c; border-radius:8px;
+    background:transparent; color:#6b6052; font-family:'Work Sans',sans-serif;
+    font-weight:600; font-size:13px; padding:9px; cursor:pointer; width:100%;
+  }
+  .add-ingredient-btn:active{ border-color:var(--sage); color:var(--sage); }
+  .directions-placeholder{
+    border:1.5px dashed #d9cdb4; border-radius:10px; min-height:120px;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    color:#b3a78f; font-size:13px; padding:20px; line-height:1.6;
+  }
+
+  /* ---------- meal select (calendar day editor) ---------- */
+  select.meal-select{
+    width:100%; border:1.5px solid #d9cdb4; border-radius:8px;
+    background:#fffdf8; color:var(--card-ink);
+    font-family:'Work Sans',sans-serif; font-size:15px;
+    padding:10px 10px;
+  }
+  select.meal-select:focus{ outline:2px solid var(--sage); border-color:var(--sage); }
 </style>
 </head>
 <body>
 
   <header>
     <div class="title-block">
-      <h1>On the Menu</h1>
+      <button class="recipe-book-btn marker" id="recipeBookBtn">📖 Recipe Book</button>
       <div class="sync-row"><span class="sync-dot off" id="syncDot"></span><span id="syncLabel">starting up…</span></div>
     </div>
     <div class="nav-cluster">
@@ -269,13 +392,30 @@
     <div class="card">
       <h2 id="dayTitle">—</h2>
       <div class="card-sub" id="dayDate">—</div>
-      <div class="field"><label>Breakfast</label><textarea id="mealBreakfast" rows="2"></textarea></div>
-      <div class="field"><label>Lunch</label><textarea id="mealLunch" rows="2"></textarea></div>
-      <div class="field"><label>Dinner</label><textarea id="mealDinner" rows="2"></textarea></div>
+      <div class="field"><label>Breakfast</label><select class="meal-select" id="mealBreakfast"></select></div>
+      <div class="field"><label>Lunch</label><select class="meal-select" id="mealLunch"></select></div>
+      <div class="field"><label>Dinner</label><select class="meal-select" id="mealDinner"></select></div>
       <div class="card-actions">
         <button class="btn btn-save" id="saveDay">Save</button>
         <button class="btn btn-clear" id="clearDay">Clear day</button>
         <button class="btn btn-close" id="closeDay">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- recipe book -->
+  <div class="overlay hidden" id="recipeOverlay">
+    <div class="recipe-card">
+      <div class="recipe-card-header">
+        <h2>Recipe Book</h2>
+        <button id="closeRecipeBook" aria-label="Close">✕</button>
+      </div>
+      <div class="recipe-body">
+        <div class="recipe-list-panel">
+          <button class="add-recipe-btn" id="addRecipeBtn">+ New recipe</button>
+          <div class="recipe-list" id="recipeList"></div>
+        </div>
+        <div class="recipe-detail-panel" id="recipeDetailPanel"></div>
       </div>
     </div>
   </div>
@@ -352,6 +492,9 @@
   let currentMonthData = {};
   let unsubscribe = null;
   let openDayId = null;
+  let recipesData = {};
+  let recipesUnsubscribe = null;
+  let selectedRecipeId = null;
 
   const WORDS = ["maple","cedar","otter","heron","ember","basil","clover","cinder","willow","hazel","amber","thyme"];
   function generateCode(){
@@ -389,6 +532,46 @@
       cb(raw ? JSON.parse(raw) : {});
       unsubscribe = () => {};
     }
+  }
+
+  function subscribeRecipes(cb){
+    if (recipesUnsubscribe) { recipesUnsubscribe(); recipesUnsubscribe = null; }
+
+    if (db && FIREBASE_READY) {
+      const hh = getHouseholdId();
+      if (!hh) { cb({}); return; }
+      const { doc, onSnapshot } = window.__fb;
+      const ref = doc(db, "households", hh, "recipes", "book");
+      recipesUnsubscribe = onSnapshot(ref, (snap) => {
+        cb(snap.exists() ? (snap.data().items || {}) : {});
+      }, (err) => console.error(err));
+    } else {
+      const raw = localStorage.getItem("otm_recipes_local");
+      cb(raw ? JSON.parse(raw) : {});
+      recipesUnsubscribe = () => {};
+    }
+  }
+
+  async function saveRecipes(items){
+    if (db && FIREBASE_READY) {
+      const hh = getHouseholdId();
+      const { doc, setDoc } = window.__fb;
+      const ref = doc(db, "households", hh, "recipes", "book");
+      await setDoc(ref, { items }, { merge: false });
+    } else {
+      localStorage.setItem("otm_recipes_local", JSON.stringify(items));
+    }
+  }
+
+  function loadRecipes(){
+    subscribeRecipes((items) => {
+      recipesData = items;
+      renderCalendar();
+      if (!recipeOverlay.classList.contains("hidden")) {
+        renderRecipeList();
+        renderRecipeDetail();
+      }
+    });
   }
 
   async function saveMonth(mId, days){
@@ -444,18 +627,16 @@
       list.className = "meal-list";
       [["B","breakfast"],["L","lunch"],["D","dinner"]].forEach(([label,key]) => {
         if (meals[key]) {
+          const recipe = recipesData[meals[key]];
           const chip = document.createElement("div");
           chip.className = "meal-chip";
-          chip.innerHTML = `<b>${label}</b>${meals[key]}`;
+          chip.innerHTML = `<b>${label}</b>${recipe ? recipe.name : "(deleted recipe)"}`;
           list.appendChild(chip);
         }
       });
       cell.appendChild(list);
       cell.addEventListener("click", () => openDay(id, d));
       grid.appendChild(cell);
-
-      // stop after the row that contains the last day of the month
-      if (i >= 34 && d.getMonth() !== viewMonth && d.getDay() === 6) break;
     }
   }
 
@@ -471,14 +652,21 @@
   // day editor
   // ---------------------------------------------------------------
   const dayOverlay = document.getElementById("dayOverlay");
+  function populateMealSelect(selectEl, selectedId){
+    const sortedRecipes = Object.entries(recipesData).sort((a,b) => a[1].name.localeCompare(b[1].name));
+    selectEl.innerHTML = `<option value="">— none —</option>` +
+      sortedRecipes.map(([id, r]) => `<option value="${id}">${r.name}</option>`).join("");
+    selectEl.value = selectedId && recipesData[selectedId] ? selectedId : "";
+  }
+
   function openDay(id, dateObj){
     openDayId = id;
     const meals = currentMonthData[id] || {};
     document.getElementById("dayTitle").textContent = dateObj.toLocaleDateString(undefined,{weekday:"long"});
     document.getElementById("dayDate").textContent = dateObj.toLocaleDateString(undefined,{month:"long", day:"numeric", year:"numeric"});
-    document.getElementById("mealBreakfast").value = meals.breakfast || "";
-    document.getElementById("mealLunch").value = meals.lunch || "";
-    document.getElementById("mealDinner").value = meals.dinner || "";
+    populateMealSelect(document.getElementById("mealBreakfast"), meals.breakfast);
+    populateMealSelect(document.getElementById("mealLunch"), meals.lunch);
+    populateMealSelect(document.getElementById("mealDinner"), meals.dinner);
     dayOverlay.classList.remove("hidden");
   }
   document.getElementById("closeDay").addEventListener("click", () => dayOverlay.classList.add("hidden"));
@@ -486,9 +674,9 @@
   document.getElementById("saveDay").addEventListener("click", async () => {
     const updated = { ...currentMonthData };
     updated[openDayId] = {
-      breakfast: document.getElementById("mealBreakfast").value.trim(),
-      lunch: document.getElementById("mealLunch").value.trim(),
-      dinner: document.getElementById("mealDinner").value.trim(),
+      breakfast: document.getElementById("mealBreakfast").value,
+      lunch: document.getElementById("mealLunch").value,
+      dinner: document.getElementById("mealDinner").value,
     };
     if (!updated[openDayId].breakfast && !updated[openDayId].lunch && !updated[openDayId].dinner) {
       delete updated[openDayId];
@@ -525,6 +713,141 @@
   });
 
   // ---------------------------------------------------------------
+  // recipe book
+  // ---------------------------------------------------------------
+  const recipeOverlay = document.getElementById("recipeOverlay");
+  const recipeListEl = document.getElementById("recipeList");
+  const recipeDetailPanel = document.getElementById("recipeDetailPanel");
+
+  function makeRecipeId(){
+    return "r_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+  }
+
+  let recipeSaveTimer = null;
+  function persistRecipesDebounced(statusEl){
+    if (statusEl) statusEl.textContent = "saving…";
+    clearTimeout(recipeSaveTimer);
+    recipeSaveTimer = setTimeout(async () => {
+      await saveRecipes(recipesData);
+      if (statusEl) statusEl.textContent = "saved";
+    }, 500);
+  }
+
+  function renderRecipeList(){
+    const ids = Object.keys(recipesData).sort((a,b) => recipesData[a].name.localeCompare(recipesData[b].name));
+    if (ids.length === 0) {
+      recipeListEl.innerHTML = `<div class="recipe-list-empty">No recipes yet — tap "+ New recipe" to add your first one.</div>`;
+      return;
+    }
+    recipeListEl.innerHTML = "";
+    ids.forEach((id) => {
+      const item = document.createElement("button");
+      item.className = "recipe-list-item" + (id === selectedRecipeId ? " active" : "");
+      item.textContent = recipesData[id].name || "Untitled recipe";
+      item.addEventListener("click", () => {
+        selectedRecipeId = id;
+        renderRecipeList();
+        renderRecipeDetail();
+      });
+      recipeListEl.appendChild(item);
+    });
+  }
+
+  function renderRecipeDetail(){
+    const recipe = selectedRecipeId ? recipesData[selectedRecipeId] : null;
+    if (!recipe) {
+      recipeDetailPanel.innerHTML = `<div class="recipe-detail-empty">Select a recipe on the left, or create a new one to get started.</div>`;
+      return;
+    }
+
+    recipeDetailPanel.innerHTML = `
+      <div class="recipe-name-row">
+        <input class="recipe-name-input" id="recipeNameInput" value="${recipe.name.replace(/"/g,"&quot;")}" />
+        <button class="delete-recipe-btn" id="deleteRecipeBtn">Delete</button>
+      </div>
+      <div class="recipe-save-state" id="recipeSaveState"></div>
+      <div class="recipe-section-label">Ingredients</div>
+      <div id="ingredientList"></div>
+      <button class="add-ingredient-btn" id="addIngredientBtn">+ Add ingredient</button>
+      <div class="recipe-section-label">Directions</div>
+      <div class="directions-placeholder">Directions are coming soon — this is just holding their spot for now.</div>
+    `;
+
+    const saveState = document.getElementById("recipeSaveState");
+
+    document.getElementById("recipeNameInput").addEventListener("input", (e) => {
+      recipesData[selectedRecipeId].name = e.target.value;
+      persistRecipesDebounced(saveState);
+    });
+    document.getElementById("recipeNameInput").addEventListener("blur", renderRecipeList);
+
+    document.getElementById("deleteRecipeBtn").addEventListener("click", () => {
+      if (!confirm(`Delete "${recipe.name}"? This can't be undone.`)) return;
+      delete recipesData[selectedRecipeId];
+      selectedRecipeId = null;
+      saveRecipes(recipesData);
+      renderRecipeList();
+      renderRecipeDetail();
+    });
+
+    const ingredientList = document.getElementById("ingredientList");
+    function renderIngredients(){
+      ingredientList.innerHTML = "";
+      recipe.ingredients.forEach((ing, idx) => {
+        const row = document.createElement("div");
+        row.className = "ingredient-row";
+        const input = document.createElement("input");
+        input.className = "ingredient-input";
+        input.value = ing;
+        input.placeholder = "e.g. 2 cups flour";
+        input.addEventListener("input", (e) => {
+          recipe.ingredients[idx] = e.target.value;
+          persistRecipesDebounced(saveState);
+        });
+        const removeBtn = document.createElement("button");
+        removeBtn.className = "remove-ingredient-btn";
+        removeBtn.textContent = "✕";
+        removeBtn.addEventListener("click", () => {
+          recipe.ingredients.splice(idx, 1);
+          persistRecipesDebounced(saveState);
+          renderIngredients();
+        });
+        row.appendChild(input);
+        row.appendChild(removeBtn);
+        ingredientList.appendChild(row);
+      });
+    }
+    renderIngredients();
+
+    document.getElementById("addIngredientBtn").addEventListener("click", () => {
+      recipe.ingredients.push("");
+      renderIngredients();
+      const inputs = ingredientList.querySelectorAll(".ingredient-input");
+      inputs[inputs.length - 1]?.focus();
+    });
+  }
+
+  document.getElementById("recipeBookBtn").addEventListener("click", () => {
+    recipeOverlay.classList.remove("hidden");
+    renderRecipeList();
+    renderRecipeDetail();
+  });
+  document.getElementById("closeRecipeBook").addEventListener("click", () => {
+    recipeOverlay.classList.add("hidden");
+    renderCalendar();
+  });
+
+  document.getElementById("addRecipeBtn").addEventListener("click", () => {
+    const id = makeRecipeId();
+    recipesData[id] = { name: "New recipe", ingredients: [], directions: "" };
+    selectedRecipeId = id;
+    saveRecipes(recipesData);
+    renderRecipeList();
+    renderRecipeDetail();
+    document.getElementById("recipeNameInput")?.select();
+  });
+
+  // ---------------------------------------------------------------
   // household setup / settings
   // ---------------------------------------------------------------
   const householdOverlay = document.getElementById("householdOverlay");
@@ -557,6 +880,7 @@
     setHouseholdId(code);
     showHouseholdModal(false);
     loadMonth();
+    loadRecipes();
   });
   document.getElementById("joinBtn").addEventListener("click", () => {
     const val = document.getElementById("codeInput").value.trim().toLowerCase();
@@ -564,6 +888,7 @@
     setHouseholdId(val);
     householdOverlay.classList.add("hidden");
     loadMonth();
+    loadRecipes();
   });
   document.getElementById("changeCodeBtn").addEventListener("click", () => {
     if (confirm("Switch to a different board? This device will stop syncing to the current one.")) {
@@ -586,7 +911,25 @@
     showHouseholdModal(true);
   } else {
     loadMonth();
+    loadRecipes();
   }
+
+  // ---------------------------------------------------------------
+  // lock out pinch-zoom and double-tap-zoom (iOS Safari ignores the
+  // viewport meta tag for these in some versions, so this is a backstop)
+  // ---------------------------------------------------------------
+  document.addEventListener("gesturestart", (e) => e.preventDefault());
+  document.addEventListener("gesturechange", (e) => e.preventDefault());
+  document.addEventListener("touchmove", (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  let lastTouchEnd = 0;
+  document.addEventListener("touchend", (e) => {
+    const now = Date.now();
+    if (now - lastTouchEnd <= 300) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+
 </script>
 </body>
 </html>
